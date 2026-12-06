@@ -21,7 +21,7 @@ Open the `.sb3` in TurboWarp and press the green flag. Click **INPUT** to type a
 
 - `stage.gs` – CPU/PIC/VGA/IDE state, lookup tables, boot loader chunks
 - `PC_386_MMU.gs` – the i386 CPU, MMU/TLB, devices and text renderer
-- `HD_ROM.gs` + `assets/data_*.png` – the hard disk image, stored as 1-bit pixels and read back with `touching color`
+- `HD_ROM.gs` + `assets/data_*.png` – the hard disk image, stored as 3-bit pixels (8 colours, 90 images) and read back with `touching color`
 - `KBD_INPUT.gs` – keyboard input via the ask box
 
 ## Notes

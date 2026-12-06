@@ -52,24 +52,62 @@ proc loadbootchunk cid {
     }
 }
 proc readimgbyte boff {
-    imgc = floor($boff / 21600) + 1;
-    if not (imgc == lastimgc) {
-        lastimgc = imgc;
-        broadcast_and_wait "hd_show";
-        goto_front;
-    }
-    imgp = $boff % 21600 * 8;
-    imgout = 0;
-    imgbit = 0;
-    repeat 8 {
-        imgb = imgp + imgbit;
-        # dot.svg has no rotation center in goboscript, so offset the probe to sample the pixel center
-        goto imgb % 480 - 240 + 0.75, 180 - floor(imgb / 480) - 1.125;
-        imgout *= 2;
-        if touching_color("#ffffff") {
-            imgout += 1;
+    imggrp = floor($boff / 3);
+    if not (imggrp == lastgrp) {
+        lastgrp = imggrp;
+        imgc = floor(imggrp / 21600) + 1;
+        if not (imgc == lastimgc) {
+            lastimgc = imgc;
+            broadcast_and_wait "hd_show";
+            goto_front;
         }
-        imgbit += 1;
+        imgp = imggrp % 21600 * 8;
+        img24 = 0;
+        imgbit = 0;
+        repeat 8 {
+            imgb = imgp + imgbit;
+            # dot.svg has no rotation center in goboscript, so offset the probe to sample the pixel center
+            goto imgb % 480 - 240 + 0.75, 180 - floor(imgb / 480) - 1.125;
+            if touching_color("#000000") {
+                imgd = 0;
+            }
+            elif touching_color("#ff0000") {
+                imgd = 4;
+            }
+            elif touching_color("#0000ff") {
+                imgd = 1;
+            }
+            elif touching_color("#00ff00") {
+                imgd = 2;
+            }
+            elif touching_color("#ffffff") {
+                imgd = 7;
+            }
+            elif touching_color("#00ffff") {
+                imgd = 3;
+            }
+            elif touching_color("#ffff00") {
+                imgd = 6;
+            }
+            else {
+                imgd = 5;
+            }
+            img24 = img24 * 8 + imgd;
+            imgbit += 1;
+        }
+        imgb0 = floor(img24 / 65536);
+        imgb1 = floor(img24 / 256) % 256;
+        imgb2 = img24 % 256;
+    }
+    imgbit = $boff % 3;
+    if imgbit == 0 {
+        imgout = imgb0;
+    }
+    elif imgbit == 1 {
+        imgout = imgb1;
+    }
+    else {
+        imgout = imgb2;
     }
 }
 proc loadhdchunk cid {
@@ -87,6 +125,7 @@ proc loadhdchunk cid {
         delete chunkraw;
         li = 0;
         lastimgc = 0;
+        lastgrp = -1;
         show;
         goto_front;
         repeat lc {
