@@ -34,3 +34,9 @@ Open the `.sb3` in TurboWarp and press the green flag. Click **INPUT** to type a
 - The text renderer ignores the VGA start address, so after Linux scrolls with hardware scrolling the display shows stale text.
 - Font is uppercase only.
 - Long lines sent through the ask box at once can drop or reorder keys.
+
+## License
+
+This project is licensed under the GNU General Public License v2.0 (GPL-2.0-only). See [LICENSE](LICENSE).
+
+The disk image in `assets/` contains the Linux 0.11 kernel and GCC 1.40, which are themselves distributed under the GPL. Their source code is available from their original distributions (e.g. https://www.kernel.org/pub/linux/kernel/Historic/ and the GNU project archives).
