@@ -110,65 +110,134 @@ proc readimgbyte boff {
         imgout = imgb2;
     }
 }
+# Disk image format (v3): each mapped 32 KB chunk starts with 64 sector codes
+# (0 = zero sector, 1 = LZ-coded in this stream, 2+n = shared dictionary sector n),
+# followed by the LZ tokens for the literal sectors. The dictionary holds the most
+# duplicated sectors and is the last stream entry; it is decoded once.
+proc readhdraw ent {
+    lb = hdoff[$ent];
+    lc = hdlen[$ent];
+    delete chunkraw;
+    li = 0;
+    lastimgc = 0;
+    lastgrp = -1;
+    show;
+    goto_front;
+    repeat lc {
+        readimgbyte lb + li;
+        add imgout to chunkraw;
+        li += 1;
+    }
+    hide;
+    broadcast_and_wait "hd_hide";
+}
+proc lzdecode limit {
+    until length(chunkbuf) >= $limit {
+        la = chunkraw[li];
+        if la < 128 {
+            repeat la + 1 {
+                li += 1;
+                add chunkraw[li] to chunkbuf;
+            }
+            li += 1;
+        }
+        elif la < 192 {
+            li += 1;
+            lb = chunkraw[li];
+            repeat la - 124 {
+                add lb to chunkbuf;
+            }
+            li += 1;
+        }
+        else {
+            li += 1;
+            lb = chunkraw[li];
+            li += 1;
+            lc = chunkraw[li];
+            ld = length(chunkbuf) - (lb + lc * 256) + 1;
+            repeat la - 188 {
+                add chunkbuf[ld] to chunkbuf;
+                ld += 1;
+            }
+            li += 1;
+        }
+    }
+}
+proc loadhddict {
+    readhdraw length(hdoff);
+    delete chunkbuf;
+    li = 1;
+    lzdecode hddictlen;
+    delete hddict;
+    hk = 1;
+    repeat length(chunkbuf) {
+        add chunkbuf[hk] to hddict;
+        hk += 1;
+    }
+    hddictok = 1;
+}
 proc loadhdchunk cid {
     cachedhd = $cid;
     delete chunkbuf;
-    la = hdmap[$cid + 1];
-    if la == 0 {
+    if hdmap[$cid + 1] == 0 {
         repeat 32768 {
             add 0 to chunkbuf;
         }
     }
     else {
-        lb = hdoff[la];
-        lc = hdlen[la];
-        delete chunkraw;
-        li = 0;
-        lastimgc = 0;
-        lastgrp = -1;
-        show;
-        goto_front;
-        repeat lc {
-            readimgbyte lb + li;
-            add imgout to chunkraw;
-            li += 1;
+        if hddictok == 0 {
+            loadhddict;
         }
-        hide;
-        broadcast_and_wait "hd_hide";
-        li = 1;
-        repeat length(chunkraw) {
-            if length(chunkbuf) < 32768 {
-                la = chunkraw[li];
-                if la < 128 {
-                    repeat la + 1 {
-                        li += 1;
-                        add chunkraw[li] to chunkbuf;
-                    }
-                    li += 1;
-                }
-                elif la < 192 {
-                    li += 1;
-                    lb = chunkraw[li];
-                    repeat la - 124 {
-                        add lb to chunkbuf;
-                    }
-                    li += 1;
-                }
-                else {
-                    li += 1;
-                    lb = chunkraw[li];
-                    li += 1;
-                    lc = chunkraw[li];
-                    ld = length(chunkbuf) - (lb + lc * 256);
-                    repeat la - 188 {
-                        add chunkbuf[ld] to chunkbuf;
-                        ld += 1;
-                    }
-                    li += 1;
+        readhdraw hdmap[$cid + 1];
+        delete chunkbuf;
+        li = 65;
+        hk = 1;
+        repeat 64 {
+            lt = chunkraw[hk];
+            if lt == 0 {
+                repeat 512 {
+                    add 0 to chunkbuf;
                 }
             }
+            elif lt == 1 {
+                lzdecode hk * 512;
+            }
+            else {
+                ld = (lt - 2) * 512 + 1;
+                repeat 512 {
+                    add hddict[ld] to chunkbuf;
+                    ld += 1;
+                }
+            }
+            hk += 1;
         }
     }
+}
+# Keeps the 16 most recently used chunks decoded in hdcache (LRU), so the
+# kernel's back-and-forth reads don't re-read the images every time.
+proc hdgetslot cid {
+    hdclock += 1;
+    hds = $cid in hdslot;
+    if hds == 0 {
+        hds = 1;
+        hk = 2;
+        repeat 15 {
+            if hdslotuse[hk] < hdslotuse[hds] {
+                hds = hk;
+            }
+            hk += 1;
+        }
+        loadhdchunk $cid;
+        hk = (hds - 1) * 32768 + 1;
+        lt = 1;
+        repeat 32768 {
+            hdcache[hk] = chunkbuf[lt];
+            hk += 1;
+            lt += 1;
+        }
+        hdslot[hds] = $cid;
+    }
+    hdslotuse[hds] = hdclock;
 }
 proc rp32 pa2 {
     a = $pa2 % 4294967296;
@@ -1322,13 +1391,10 @@ proc idereadsec lba {
         }
     }
     else {
-        id2 = floor($lba / 64);
-        if not (id2 == cachedhd) {
-            loadhdchunk id2;
-        }
-        id3 = $lba % 64 * 512 + 1;
+        hdgetslot floor($lba / 64);
+        id3 = (hds - 1) * 32768 + $lba % 64 * 512 + 1;
         repeat 512 {
-            add chunkbuf[id3] to idebuf;
+            add hdcache[id3] to idebuf;
             id3 += 1;
         }
     }
@@ -1728,6 +1794,19 @@ proc bootlinux {
     delete kbdbuf;
     delete hdsecid;
     delete hdsecdata;
+    delete hdslot;
+    delete hdslotuse;
+    repeat 16 {
+        add -1 to hdslot;
+        add 0 to hdslotuse;
+    }
+    delete hdcache;
+    repeat 524288 {
+        add 0 to hdcache;
+    }
+    delete hddict;
+    hddictok = 0;
+    hdclock = 0;
     status = "Loading Linux 0.11 Boot Sector...";
     loadbootchunk 0;
     k = 1;
