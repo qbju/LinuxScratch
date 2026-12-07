@@ -1,4 +1,3 @@
-set_y "-166";
 costumes "assets/INPUT.svg", "assets/dot.svg" as "A", "assets/dot.svg" as "B", "assets/dot.svg" as "C", "assets/dot.svg" as "D", "assets/dot.svg" as "E", "assets/dot.svg" as "F", "assets/dot.svg" as "G", "assets/dot.svg" as "H", "assets/dot.svg" as "I", "assets/dot.svg" as "J", "assets/dot.svg" as "K", "assets/dot.svg" as "L", "assets/dot.svg" as "M", "assets/dot.svg" as "N", "assets/dot.svg" as "O", "assets/dot.svg" as "P", "assets/dot.svg" as "Q", "assets/dot.svg" as "R", "assets/dot.svg" as "S", "assets/dot.svg" as "T", "assets/dot.svg" as "U", "assets/dot.svg" as "V", "assets/dot.svg" as "W", "assets/dot.svg" as "X", "assets/dot.svg" as "Y", "assets/dot.svg" as "Z";
 onflag {
     switch_costume "INPUT";
