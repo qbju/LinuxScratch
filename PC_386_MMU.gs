@@ -110,7 +110,7 @@ proc readimgbyte boff {
         imgout = imgb2;
     }
 }
-# Disk image format (v3): each mapped 32 KB chunk starts with 64 sector codes
+# Disk image format (v3/v4): each mapped 32 KB chunk starts with 64 sector codes
 # (0 = zero sector, 1 = LZ-coded in this stream, 2+n = shared dictionary sector n),
 # followed by the LZ tokens for the literal sectors. The dictionary holds the most
 # duplicated sectors and is the last stream entry; it is decoded once.
@@ -131,35 +131,48 @@ proc readhdraw ent {
     hide;
     broadcast_and_wait "hd_hide";
 }
+# Huffman layer (v4): every stream entry is a bitstream (MSB first) of canonical
+# Huffman codes, max 11 bits, with 6 tables by LZ context: 0 sector codes,
+# 1 token header, 2 literal, 3 run byte, 4 offset low, 5 offset high.
+# hufftab[ctx*2048 + next 11 bits + 1] = symbol*16 + code length.
+proc hsym ctx {
+    until hnb > 10 {
+        hacc = hacc * 256 + chunkraw[li];
+        li += 1;
+        hnb += 8;
+    }
+    hv = hufftab[$ctx * 2048 + floor(hacc / hpow[hnb - 10]) + 1];
+    hnb -= hv % 16;
+    hacc = hacc % hpow[hnb + 1];
+    hv = floor(hv / 16);
+}
 proc lzdecode limit {
     until length(chunkbuf) >= $limit {
-        la = chunkraw[li];
+        hsym 1;
+        la = hv;
         if la < 128 {
             repeat la + 1 {
-                li += 1;
-                add chunkraw[li] to chunkbuf;
+                hsym 2;
+                add hv to chunkbuf;
             }
-            li += 1;
         }
         elif la < 192 {
-            li += 1;
-            lb = chunkraw[li];
+            hsym 3;
+            lb = hv;
             repeat la - 124 {
                 add lb to chunkbuf;
             }
-            li += 1;
         }
         else {
-            li += 1;
-            lb = chunkraw[li];
-            li += 1;
-            lc = chunkraw[li];
+            hsym 4;
+            lb = hv;
+            hsym 5;
+            lc = hv;
             ld = length(chunkbuf) - (lb + lc * 256) + 1;
             repeat la - 188 {
                 add chunkbuf[ld] to chunkbuf;
                 ld += 1;
             }
-            li += 1;
         }
     }
 }
@@ -167,6 +180,8 @@ proc loadhddict {
     readhdraw length(hdoff);
     delete chunkbuf;
     li = 1;
+    hacc = 0;
+    hnb = 0;
     lzdecode hddictlen;
     delete hddict;
     hk = 1;
@@ -190,10 +205,17 @@ proc loadhdchunk cid {
         }
         readhdraw hdmap[$cid + 1];
         delete chunkbuf;
-        li = 65;
+        li = 1;
+        hacc = 0;
+        hnb = 0;
+        delete hcodes;
+        repeat 64 {
+            hsym 0;
+            add hv to hcodes;
+        }
         hk = 1;
         repeat 64 {
-            lt = chunkraw[hk];
+            lt = hcodes[hk];
             if lt == 0 {
                 repeat 512 {
                     add 0 to chunkbuf;

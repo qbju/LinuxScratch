@@ -21,8 +21,8 @@ Open the `.sb3` in TurboWarp and press the green flag. Click **INPUT** to type a
 
 - `stage.gs` – CPU/PIC/VGA/IDE state, lookup tables, boot loader chunks
 - `PC_386_MMU.gs` – the i386 CPU, MMU/TLB, devices and text renderer
-- `HD_ROM.gs` + `assets/data_*.png` – the hard disk image, stored as 3-bit pixels (8 colours, 71 images) and read back with `touching color`. Each 32 KB chunk is a 64-byte sector table (zero sector / LZ-coded / shared dictionary sector) followed by RLE+LZ tokens; the 254 most duplicated sectors live in a dictionary decoded once. The last 16 chunks read are kept decoded in an LRU cache.
-- `tools/` – the encoders (`enc.py` for plain RLE+LZ streams, `enc2.py` for the per-chunk sector format)
+- `HD_ROM.gs` + `assets/data_*.png` – the hard disk image, stored as 3-bit pixels (8 colours, 56 palette PNGs) and read back with `touching color`. Each 32 KB chunk is a 64-byte sector table (zero sector / LZ-coded / shared dictionary sector) followed by RLE+LZ tokens, all Huffman-coded (canonical codes up to 11 bits, six tables chosen by LZ context: sector codes, token header, literal, run byte, offset low, offset high; decoded with an 11-bit lookup table); the 254 most duplicated sectors live in a dictionary decoded once. The last 16 chunks read are kept decoded in an LRU cache.
+- `tools/` – the encoders (`enc.py` for plain RLE+LZ streams, `enc2.py` for the per-chunk sector format, `huff.py` for the Huffman layer, `build_v4.py` to regenerate the images, `dec4.py` to verify them)
 - `KBD_INPUT.gs` – keyboard input via the ask box
 
 ## Notes
